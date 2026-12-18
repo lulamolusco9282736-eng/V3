@@ -522,16 +522,15 @@
         // Se for hospedar no GitHub Pages, crie um projeto grátis no
         // Firebase Console e cole o firebaseConfig abaixo:
         // ============================================================
-        const EXTERNAL_FIREBASE_CONFIG = null;
-        // Exemplo:
-        // const EXTERNAL_FIREBASE_CONFIG = {
-        //     apiKey: "SUA_API_KEY",
-        //     authDomain: "SEU_PROJETO.firebaseapp.com",
-        //     projectId: "SEU_PROJETO",
-        //     storageBucket: "SEU_PROJETO.appspot.com",
-        //     messagingSenderId: "000000000000",
-        //     appId: "1:000000000000:web:000000000000"
-        // };
+        const EXTERNAL_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyC2pijUtrEo7qioqG5Y7r1UwBecLglX9vQ",
+            authDomain: "quadra-bela-vista.firebaseapp.com",
+            projectId: "quadra-bela-vista",
+            storageBucket: "quadra-bela-vista.firebasestorage.app",
+            messagingSenderId: "740459858333",
+            appId: "1:740459858333:web:1dfa94ee3b8ce7eef20774",
+            measurementId: "G-0W1V6NG645"
+        };
 
         // ============================================================
         // 1. PLAYER POOL (Fair rarities, NO admin mode, NO repeats)
@@ -592,7 +591,7 @@
         // Firebase state
         let app = null, db = null, auth = null, user = null;
         let firebaseReadyPromise = null;
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const appId = 'quadra-bela-vista';
         let activeRoomCode = null;
         let activeRoleInRoom = null; // 'host' or 'guest'
         let roomUnsub = null;
@@ -1055,6 +1054,15 @@
                     showToast('Sala não encontrada. Confira o código!');
                     return;
                 }
+                const roomData = snap.data();
+                if (roomData.hostId === user.uid) {
+                    showToast('Você já é o dono desta sala. Envie o código para seu amigo!');
+                    return;
+                }
+                if (roomData.guestId && roomData.guestId !== user.uid) {
+                    showToast('Esta sala já está ocupada. Peça outro código!');
+                    return;
+                }
                 activeRoomCode = code;
                 activeRoleInRoom = 'guest';
                 matchStartedForRoom = null;
@@ -1121,9 +1129,11 @@
 
                 if (data.hostReady && data.guestReady && matchStartedForRoom !== code) {
                     matchStartedForRoom = code;
-                    const myTeam = { name: isHost ? data.hostName : data.guestName, squad: profile.savedSquad };
-                    const oppTeam = { name: oppName || 'Adversário', squad: oppSquad || profile.savedSquad };
-                    startMatchSimulation(myTeam, oppTeam, data.matchSeed || 12345, true);
+                    const hostSquad = data.hostSquad ? JSON.parse(data.hostSquad) : profile.savedSquad;
+                    const guestSquad = data.guestSquad ? JSON.parse(data.guestSquad) : profile.savedSquad;
+                    const hostTeam = { name: data.hostName || 'Time da sala', squad: hostSquad };
+                    const guestTeam = { name: data.guestName || 'Visitante', squad: guestSquad };
+                    startMatchSimulation(hostTeam, guestTeam, data.matchSeed || 12345, true, activeRoleInRoom);
                 }
             }, (err) => {
                 console.error('Erro na sala:', err);
@@ -1167,7 +1177,7 @@
             }, 2150);
         }
 
-        function startMatchSimulation(teamA, teamB, seedValue, isRankedOnline = false) {
+        function startMatchSimulation(teamA, teamB, seedValue, isRankedOnline = false, onlineRole = null) {
             showScreen('screen-match');
             document.getElementById('match-end-actions').classList.add('hidden');
             document.getElementById('match-team-a').textContent = teamA.name;
@@ -1262,18 +1272,19 @@
                 if (minute < totalMinutes) {
                     setTimeout(tick, 1100);
                 } else {
-                    finishMatch(scoreA, scoreB, teamA.name, teamB.name, addFeed, isRankedOnline);
+                    finishMatch(scoreA, scoreB, teamA.name, teamB.name, addFeed, isRankedOnline, onlineRole);
                 }
             };
 
             setTimeout(tick, 800);
         }
 
-        async function finishMatch(scoreA, scoreB, nameA, nameB, addFeed, isRankedOnline = false) {
+        async function finishMatch(scoreA, scoreB, nameA, nameB, addFeed, isRankedOnline = false, onlineRole = null) {
             if (scoreA > scoreB) {
                 if (isRankedOnline) {
-                    profile.wins++;
-                    addFeed(`🏆 Fim de jogo! Vitória de ${nameA} (${scoreA} x ${scoreB})! +1 Win no perfil.`, true);
+                    if (onlineRole === 'host') profile.wins++;
+                    else if (onlineRole === 'guest') profile.losses++;
+                    addFeed(`🏆 Fim de jogo! Vitória de ${nameA} (${scoreA} x ${scoreB})! ${onlineRole === 'host' ? '+1 vitória' : 'Você perdeu'}.`, true);
                     await saveProfileCloud();
                 } else {
                     addFeed(`🏆 Fim de jogo! Vitória de ${nameA} (${scoreA} x ${scoreB})! (Amistoso/Simulação não conta no perfil)`, true);
@@ -1281,8 +1292,9 @@
                 playSfx('win');
             } else if (scoreB > scoreA) {
                 if (isRankedOnline) {
-                    profile.losses++;
-                    addFeed(`Fim de jogo! ${nameB} venceu (${scoreA} x ${scoreB}). +1 Loser no perfil.`, true);
+                    if (onlineRole === 'guest') profile.wins++;
+                    else if (onlineRole === 'host') profile.losses++;
+                    addFeed(`Fim de jogo! ${nameB} venceu (${scoreA} x ${scoreB}). ${onlineRole === 'guest' ? '+1 vitória' : 'Você perdeu'}.`, true);
                     await saveProfileCloud();
                 } else {
                     addFeed(`Fim de jogo! ${nameB} venceu (${scoreA} x ${scoreB}). (Amistoso/Simulação não conta no perfil)`, true);
